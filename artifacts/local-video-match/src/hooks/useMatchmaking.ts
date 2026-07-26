@@ -3,7 +3,7 @@ import { useLocation } from 'wouter';
 import { socket } from '@/lib/socket';
 import { createPeerConnection } from '@/lib/webrtc';
 
-export type CallState = 'idle' | 'searching' | 'connecting' | 'connected';
+export type CallState = 'idle' | 'searching' | 'connecting' | 'connected' | 'reconnecting';
 
 export interface ChatMessage {
   id: string;
@@ -42,12 +42,18 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
   const partnerIdRef = useRef<string | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const lastSearchRef = useRef<SearchParams | null>(null);
+  const isInitiatorRef = useRef(false);
+  const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     localStreamRef.current = localStream;
   }, [localStream]);
 
   const cleanupPC = useCallback(() => {
+    if (reconnectTimerRef.current) {
+      clearTimeout(reconnectTimerRef.current);
+      reconnectTimerRef.current = null;
+    }
     if (pcRef.current) {
       pcRef.current.onicecandidate = null;
       pcRef.current.ontrack = null;
@@ -86,20 +92,57 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     };
 
     pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'connected') {
+      const state = pc.connectionState;
+
+      if (state === 'connected') {
+        // Clear any pending reconnect timer
+        if (reconnectTimerRef.current) {
+          clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
         setCallState('connected');
         setLocation('/call');
+
+      } else if (state === 'disconnected') {
+        // Transient — wait 5s then attempt ICE restart before giving up
+        setCallState('reconnecting');
+        if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = setTimeout(async () => {
+          if (!pcRef.current || pcRef.current.connectionState !== 'disconnected') return;
+          if (isInitiatorRef.current) {
+            try {
+              const offer = await pcRef.current.createOffer({ iceRestart: true });
+              await pcRef.current.setLocalDescription(offer);
+              const currentPid = partnerIdRef.current;
+              if (currentPid) {
+                socket.emit('offer', { to: currentPid, offer: pcRef.current.localDescription });
+              }
+            } catch (err) {
+              console.error('ICE restart failed:', err);
+            }
+          }
+        }, 5000);
+
+      } else if (state === 'failed' || state === 'closed') {
+        if (reconnectTimerRef.current) {
+          clearTimeout(reconnectTimerRef.current);
+          reconnectTimerRef.current = null;
+        }
+        cleanupPC();
+        setCallState('idle');
+        setLocation('/');
       }
     };
 
     return pc;
-  }, [setLocation]);
+  }, [setLocation, cleanupPC]);
 
   useEffect(() => {
     socket.connect();
 
     const onMatched = async (data: { partnerId: string; isInitiator: boolean }) => {
       const { partnerId: pid, isInitiator } = data;
+      isInitiatorRef.current = isInitiator;
       partnerIdRef.current = pid;
       setPartnerId(pid);
       setCallState('connecting');
@@ -120,6 +163,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
 
     const onOffer = async (data: { from: string; offer: RTCSessionDescriptionInit }) => {
       const pid = data.from;
+      isInitiatorRef.current = false;
       partnerIdRef.current = pid;
       setPartnerId(pid);
       setCallState('connecting');
@@ -145,6 +189,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       if (!pc) return;
       try {
         await pc.setRemoteDescription(new RTCSessionDescription(data.answer));
+        // connectionState will fire 'connected' once ICE completes after the restart
       } catch (err) {
         console.error('Failed to set remote description:', err);
       }
@@ -175,12 +220,20 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       }]);
     };
 
+    // If socket reconnects (new ID), the server pairing is lost — go back to idle
+    const onSocketReconnect = () => {
+      cleanupPC();
+      setCallState('idle');
+      setLocation('/');
+    };
+
     socket.on('matched', onMatched);
     socket.on('offer', onOffer);
     socket.on('answer', onAnswer);
     socket.on('ice-candidate', onIceCandidate);
     socket.on('partner-left', onPartnerLeft);
     socket.on('chat-message', onChatMessage);
+    socket.on('reconnect', onSocketReconnect);
 
     return () => {
       socket.off('matched', onMatched);
@@ -189,10 +242,11 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       socket.off('ice-candidate', onIceCandidate);
       socket.off('partner-left', onPartnerLeft);
       socket.off('chat-message', onChatMessage);
+      socket.off('reconnect', onSocketReconnect);
       socket.disconnect();
       cleanupPC();
     };
-  }, [buildPeerConnection, cleanupPC, setLocation]);
+  }, [buildPeerConnection, cleanupPC, setLocation, callState]);
 
   const startSearch = useCallback((lat: number, lng: number, mode: 'video' | 'voice') => {
     lastSearchRef.current = { lat, lng, mode };

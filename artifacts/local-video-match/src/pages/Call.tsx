@@ -3,10 +3,23 @@ import { useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mic, MicOff, Video, VideoOff, SkipForward, PhoneOff,
-  MessageSquare, X, Send, SmilePlus,
+  MessageSquare, X, Send, SmilePlus, WifiOff,
 } from 'lucide-react';
 import { useAppContext } from '@/context/AppContext';
 import type { ChatMessage } from '@/hooks/useMatchmaking';
+
+// ─── Mobile breakpoint hook ───────────────────────────────────────────────────
+function useIsMobile(breakpoint = 640) {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.innerWidth < breakpoint : false,
+  );
+  useEffect(() => {
+    const handler = () => setIsMobile(window.innerWidth < breakpoint);
+    window.addEventListener('resize', handler);
+    return () => window.removeEventListener('resize', handler);
+  }, [breakpoint]);
+  return isMobile;
+}
 
 // ─── Audio waveform visualizer (voice mode) ──────────────────────────────────
 function AudioWaveform({ stream }: { stream: MediaStream | null }) {
@@ -155,14 +168,14 @@ const EMOJIS = [
   '😏','👀','💪','🌙','⭐','🙌','😊','🤔','🫶','🤯',
 ];
 
-function EmojiPicker({ onSelect }: { onSelect: (emoji: string) => void }) {
+function EmojiPicker({ onSelect, alignBottom }: { onSelect: (emoji: string) => void; alignBottom?: boolean }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 8, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 8, scale: 0.95 }}
       transition={{ duration: 0.15 }}
-      className="absolute bottom-full mb-2 right-0 rounded-2xl p-3 grid gap-1"
+      className="absolute mb-2 rounded-2xl p-3 grid gap-1"
       style={{
         gridTemplateColumns: 'repeat(6, 1fr)',
         background: 'rgba(18, 14, 35, 0.97)',
@@ -170,6 +183,10 @@ function EmojiPicker({ onSelect }: { onSelect: (emoji: string) => void }) {
         backdropFilter: 'blur(20px)',
         boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
         width: 220,
+        bottom: alignBottom ? '100%' : undefined,
+        top: alignBottom ? undefined : '100%',
+        left: 0,
+        zIndex: 50,
       }}
     >
       {EMOJIS.map(emoji => (
@@ -191,10 +208,12 @@ function ChatPanel({
   messages,
   onSend,
   onClose,
+  isMobile,
 }: {
   messages: ChatMessage[];
   onSend: (text: string) => void;
   onClose: () => void;
+  isMobile: boolean;
 }) {
   const [input, setInput] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -226,6 +245,156 @@ function ChatPanel({
     setEmojiOpen(false);
   };
 
+  // Mobile: bottom sheet sliding up from the bottom
+  if (isMobile) {
+    return (
+      <motion.div
+        initial={{ y: '100%' }}
+        animate={{ y: 0 }}
+        exit={{ y: '100%' }}
+        transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+        className="absolute left-0 right-0 bottom-0 z-40 flex flex-col"
+        style={{
+          height: '65%',
+          background: 'rgba(10, 8, 20, 0.97)',
+          borderTop: '1px solid rgba(124, 58, 237, 0.25)',
+          borderRadius: '20px 20px 0 0',
+          backdropFilter: 'blur(24px)',
+        }}
+      >
+        {/* Drag handle */}
+        <div className="flex justify-center pt-3 pb-1 shrink-0">
+          <div
+            className="w-10 h-1 rounded-full"
+            style={{ background: 'rgba(255,255,255,0.15)' }}
+          />
+        </div>
+
+        {/* Header */}
+        <div
+          className="flex items-center justify-between px-4 py-2 shrink-0"
+          style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+        >
+          <div className="flex items-center gap-2">
+            <MessageSquare size={15} style={{ color: 'hsl(262 83% 62%)' }} />
+            <span
+              className="text-sm font-semibold text-white/90"
+              style={{ fontFamily: 'Space Mono, monospace' }}
+            >
+              Chat
+            </span>
+          </div>
+          <button
+            onClick={onClose}
+            aria-label="Close chat"
+            data-testid="btn-close-chat"
+            className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+          >
+            <X size={15} style={{ color: 'rgba(255,255,255,0.5)' }} />
+          </button>
+        </div>
+
+        {/* Message list */}
+        <div
+          ref={listRef}
+          className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2"
+          style={{ scrollbarWidth: 'none' }}
+        >
+          {messages.length === 0 && (
+            <div className="flex-1 flex items-center justify-center">
+              <p
+                className="text-xs text-center"
+                style={{ color: 'rgba(255,255,255,0.2)', fontFamily: 'Space Mono, monospace' }}
+              >
+                Say hi
+              </p>
+            </div>
+          )}
+          {messages.map(msg => (
+            <div
+              key={msg.id}
+              className="flex"
+              style={{ justifyContent: msg.from === 'me' ? 'flex-end' : 'flex-start' }}
+            >
+              <div
+                className="max-w-[80%] px-3 py-2 text-sm break-words"
+                style={{
+                  background: msg.from === 'me'
+                    ? 'hsl(262 83% 52%)'
+                    : 'rgba(255,255,255,0.08)',
+                  color: 'white',
+                  borderRadius: msg.from === 'me'
+                    ? '18px 18px 4px 18px'
+                    : '18px 18px 18px 4px',
+                }}
+                data-testid={`msg-${msg.from}`}
+              >
+                {msg.text}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Input area */}
+        <div
+          className="px-3 py-3 shrink-0 relative"
+          style={{
+            borderTop: '1px solid rgba(255,255,255,0.06)',
+            paddingBottom: 'max(12px, env(safe-area-inset-bottom, 12px))',
+          }}
+        >
+          <div
+            className="flex items-center gap-2 px-3 rounded-2xl"
+            style={{
+              background: 'rgba(255,255,255,0.06)',
+              border: '1px solid rgba(255,255,255,0.1)',
+            }}
+          >
+            <div className="relative shrink-0">
+              <button
+                onClick={() => setEmojiOpen(o => !o)}
+                aria-label="Emoji picker"
+                data-testid="btn-emoji"
+                className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+              >
+                <SmilePlus size={17} style={{ color: 'rgba(255,255,255,0.4)' }} />
+              </button>
+              <AnimatePresence>
+                {emojiOpen && <EmojiPicker onSelect={appendEmoji} alignBottom />}
+              </AnimatePresence>
+            </div>
+
+            <input
+              type="text"
+              value={input}
+              onChange={e => setInput(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder="Message..."
+              data-testid="input-chat"
+              className="flex-1 bg-transparent text-sm text-white placeholder-white/25 outline-none py-2.5"
+              maxLength={500}
+            />
+
+            <button
+              onClick={handleSend}
+              disabled={!input.trim()}
+              aria-label="Send message"
+              data-testid="btn-send"
+              className="w-8 h-8 flex items-center justify-center rounded-full transition-all duration-150 shrink-0"
+              style={{
+                background: input.trim() ? 'hsl(262 83% 58%)' : 'transparent',
+                color: input.trim() ? 'white' : 'rgba(255,255,255,0.2)',
+              }}
+            >
+              <Send size={14} />
+            </button>
+          </div>
+        </div>
+      </motion.div>
+    );
+  }
+
+  // Desktop: slide in from right
   return (
     <motion.div
       initial={{ x: '100%', opacity: 0 }}
@@ -328,7 +497,7 @@ function ChatPanel({
               <SmilePlus size={17} style={{ color: 'rgba(255,255,255,0.4)' }} />
             </button>
             <AnimatePresence>
-              {emojiOpen && <EmojiPicker onSelect={appendEmoji} />}
+              {emojiOpen && <EmojiPicker onSelect={appendEmoji} alignBottom />}
             </AnimatePresence>
           </div>
 
@@ -375,6 +544,8 @@ export default function Call() {
     endCall,
     sendMessage,
   } = useAppContext();
+
+  const isMobile = useIsMobile();
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -430,14 +601,14 @@ export default function Call() {
     if (chatOpen) setUnreadCount(0);
   }, [chatOpen]);
 
-  // Controls auto-hide
+  // Controls auto-hide — longer on mobile (touch users don't move mouse)
   const resetHideTimer = useCallback(() => {
     setControlsVisible(true);
     if (hideTimerRef.current) clearTimeout(hideTimerRef.current);
     hideTimerRef.current = setTimeout(() => {
       setControlsVisible(false);
-    }, 3000);
-  }, []);
+    }, isMobile ? 5000 : 3000);
+  }, [isMobile]);
 
   useEffect(() => {
     resetHideTimer();
@@ -474,6 +645,9 @@ export default function Call() {
     }
   };
 
+  // On mobile the chat is a bottom sheet overlay — it doesn't push the video area
+  const desktopChatWidth = !isMobile && chatOpen ? 'clamp(280px, 30vw, 340px)' : '0px';
+
   return (
     <div
       className="fixed inset-0 overflow-hidden"
@@ -491,8 +665,11 @@ export default function Call() {
         />
       )}
 
-      {/* Remote media area */}
-      <div className="absolute inset-0" style={{ right: chatOpen ? 'clamp(280px, 30vw, 340px)' : 0 }}>
+      {/* Remote media area — only shrink right on desktop when chat open */}
+      <div
+        className="absolute inset-0 transition-all duration-300"
+        style={{ right: desktopChatWidth }}
+      >
         {mode === 'voice' ? (
           <AudioWaveform stream={remoteStream} />
         ) : remoteStream ? (
@@ -525,18 +702,20 @@ export default function Call() {
         )}
       </div>
 
-      {/* Local video PIP */}
+      {/* Local video PIP — only shift on desktop when chat open */}
       {mode === 'video' && localStream && (
         <motion.div
           initial={{ opacity: 0, scale: 0.8, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ delay: 0.3, duration: 0.4 }}
-          className="absolute bottom-28 rounded-2xl overflow-hidden z-20"
+          className="absolute rounded-2xl overflow-hidden z-20 transition-all duration-300"
           style={{
-            width: 160,
-            height: 120,
-            right: chatOpen ? 'calc(clamp(280px, 30vw, 340px) + 16px)' : 16,
-            transition: 'right 0.3s ease',
+            width: isMobile ? 110 : 160,
+            height: isMobile ? 82 : 120,
+            bottom: isMobile
+              ? 'calc(max(5.5rem, env(safe-area-inset-bottom, 5.5rem)) + 72px)'
+              : '7rem',
+            right: `calc(${desktopChatWidth === '0px' ? '0px' : desktopChatWidth} + 16px)`,
           }}
         >
           <video
@@ -559,7 +738,10 @@ export default function Call() {
         </motion.div>
       )}
 
-      {/* Control bar */}
+      {/* ── Control bar ───────────────────────────────────────────────────── */}
+      {/* Always uses left-0 right-0 flex justify-center for reliable centering.
+          On desktop when chat is open, we add right padding equal to chat width
+          so the bar visually centers in the remaining video area. */}
       <AnimatePresence>
         {controlsVisible && (
           <motion.div
@@ -567,18 +749,17 @@ export default function Call() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="absolute bottom-6 z-30"
+            className="absolute left-0 z-30 flex justify-center"
             style={{
-              left: chatOpen ? '50%' : '50%',
-              right: chatOpen ? 'clamp(280px, 30vw, 340px)' : 'auto',
-              transform: chatOpen ? 'none' : 'translateX(-50%)',
-              transition: 'all 0.3s ease',
+              bottom: 0,
+              right: desktopChatWidth,
+              paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom, 1.5rem))',
+              transition: 'right 0.3s ease',
             }}
           >
             <div
               className="control-bar-glass flex items-center gap-4 px-5 py-4 rounded-2xl"
               data-testid="control-bar"
-              style={{ marginLeft: chatOpen ? 'auto' : 0, marginRight: chatOpen ? 'auto' : 0 }}
             >
               {/* Mute */}
               <ControlButton
@@ -662,11 +843,12 @@ export default function Call() {
         )}
       </AnimatePresence>
 
-      {/* Connection status badge */}
+      {/* ── Status badges ─────────────────────────────────────────────────── */}
       <div className="absolute top-4 left-1/2 z-20" style={{ transform: 'translateX(-50%)' }}>
-        <AnimatePresence>
+        <AnimatePresence mode="wait">
           {callState === 'connecting' && (
             <motion.div
+              key="connecting"
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -676,6 +858,7 @@ export default function Call() {
                 border: '1px solid rgba(124, 58, 237, 0.3)',
                 color: 'hsl(262 83% 72%)',
                 fontFamily: 'Space Mono, monospace',
+                whiteSpace: 'nowrap',
               }}
             >
               <motion.div
@@ -689,6 +872,7 @@ export default function Call() {
           )}
           {callState === 'connected' && (
             <motion.div
+              key="connected"
               initial={{ opacity: 0, y: -8 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -8 }}
@@ -699,6 +883,7 @@ export default function Call() {
                 border: '1px solid rgba(16, 185, 129, 0.3)',
                 color: 'hsl(160 72% 60%)',
                 fontFamily: 'Space Mono, monospace',
+                whiteSpace: 'nowrap',
               }}
             >
               <div
@@ -706,6 +891,30 @@ export default function Call() {
                 style={{ background: '#10b981', boxShadow: '0 0 6px rgba(16, 185, 129, 0.8)' }}
               />
               Connected
+            </motion.div>
+          )}
+          {callState === 'reconnecting' && (
+            <motion.div
+              key="reconnecting"
+              initial={{ opacity: 0, y: -8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              className="flex items-center gap-2 px-4 py-2 rounded-full text-xs font-medium"
+              style={{
+                background: 'rgba(10, 8, 20, 0.8)',
+                border: '1px solid rgba(251, 146, 60, 0.4)',
+                color: 'rgb(251 146 60)',
+                fontFamily: 'Space Mono, monospace',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              <WifiOff size={12} />
+              <motion.span
+                animate={{ opacity: [1, 0.4, 1] }}
+                transition={{ duration: 1, repeat: Infinity }}
+              >
+                Reconnecting...
+              </motion.span>
             </motion.div>
           )}
         </AnimatePresence>
@@ -718,6 +927,7 @@ export default function Call() {
             messages={messages}
             onSend={sendMessage}
             onClose={() => setChatOpen(false)}
+            isMobile={isMobile}
           />
         )}
       </AnimatePresence>
