@@ -54,7 +54,6 @@ io.on("connection", (socket) => {
       lng: number;
       mode: "video" | "voice";
     }) => {
-      // Make sure user isn't already paired
       disconnectPair(socket.id);
 
       const match = addToQueue({
@@ -68,7 +67,6 @@ io.on("connection", (socket) => {
       if (match) {
         pairs.set(socket.id, match.socketId);
         pairs.set(match.socketId, socket.id);
-        // The socket that joined second initiates the WebRTC offer
         socket.emit("matched", {
           partnerId: match.socketId,
           isInitiator: true,
@@ -82,7 +80,7 @@ io.on("connection", (socket) => {
     },
   );
 
-  // WebRTC signaling relay — just forward to the target socket
+  // WebRTC signaling relay
   socket.on("offer", ({ to, offer }: { to: string; offer: unknown }) => {
     io.to(to).emit("offer", { from: socket.id, offer });
   });
@@ -95,6 +93,15 @@ io.on("connection", (socket) => {
     "ice-candidate",
     ({ to, candidate }: { to: string; candidate: unknown }) => {
       io.to(to).emit("ice-candidate", { from: socket.id, candidate });
+    },
+  );
+
+  // Chat message relay
+  socket.on(
+    "chat-message",
+    ({ to, message }: { to: string; message: string }) => {
+      if (typeof message !== "string" || message.length > 500) return;
+      io.to(to).emit("chat-message", { from: socket.id, message });
     },
   );
 

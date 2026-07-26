@@ -2,16 +2,16 @@ import { useEffect, useRef, useState, useCallback } from 'react';
 import { useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
-  Mic, MicOff, Video, VideoOff, SkipForward, PhoneOff
+  Mic, MicOff, Video, VideoOff, SkipForward, PhoneOff,
+  MessageSquare, X, Send, SmilePlus,
 } from 'lucide-react';
 import { useAppContext } from '@/context/AppContext';
+import type { ChatMessage } from '@/hooks/useMatchmaking';
 
+// ─── Audio waveform visualizer (voice mode) ──────────────────────────────────
 function AudioWaveform({ stream }: { stream: MediaStream | null }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const animRef = useRef<number>(0);
-  const analyserRef = useRef<AnalyserNode | null>(null);
-  const sourceRef = useRef<MediaStreamAudioSourceNode | null>(null);
-  const ctxRef = useRef<AudioContext | null>(null);
 
   useEffect(() => {
     if (!stream) return;
@@ -20,11 +20,9 @@ function AudioWaveform({ stream }: { stream: MediaStream | null }) {
     const analyser = audioCtx.createAnalyser();
     analyser.fftSize = 256;
     const source = audioCtx.createMediaStreamSource(stream);
+    // Connect to analyser AND destination so audio is both visualized and heard
     source.connect(analyser);
-
-    ctxRef.current = audioCtx;
-    analyserRef.current = analyser;
-    sourceRef.current = source;
+    analyser.connect(audioCtx.destination);
 
     const buffer = new Uint8Array(analyser.frequencyBinCount);
 
@@ -103,6 +101,7 @@ function AudioWaveform({ stream }: { stream: MediaStream | null }) {
   );
 }
 
+// ─── Control button ───────────────────────────────────────────────────────────
 function ControlButton({
   onClick,
   active,
@@ -149,17 +148,245 @@ function ControlButton({
   );
 }
 
+// ─── Emoji picker ─────────────────────────────────────────────────────────────
+const EMOJIS = [
+  '😂','❤️','🔥','👍','🙏','😍','😭','🥰','😎','🤣',
+  '💀','✨','🎉','👏','🤝','😢','😅','🫡','💯','😤',
+  '😏','👀','💪','🌙','⭐','🙌','😊','🤔','🫶','🤯',
+];
+
+function EmojiPicker({ onSelect }: { onSelect: (emoji: string) => void }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y: 8, scale: 0.95 }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      exit={{ opacity: 0, y: 8, scale: 0.95 }}
+      transition={{ duration: 0.15 }}
+      className="absolute bottom-full mb-2 right-0 rounded-2xl p-3 grid gap-1"
+      style={{
+        gridTemplateColumns: 'repeat(6, 1fr)',
+        background: 'rgba(18, 14, 35, 0.97)',
+        border: '1px solid rgba(124, 58, 237, 0.2)',
+        backdropFilter: 'blur(20px)',
+        boxShadow: '0 8px 32px rgba(0,0,0,0.5)',
+        width: 220,
+      }}
+    >
+      {EMOJIS.map(emoji => (
+        <button
+          key={emoji}
+          onClick={() => onSelect(emoji)}
+          className="text-xl w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+          aria-label={emoji}
+        >
+          {emoji}
+        </button>
+      ))}
+    </motion.div>
+  );
+}
+
+// ─── Chat panel ───────────────────────────────────────────────────────────────
+function ChatPanel({
+  messages,
+  onSend,
+  onClose,
+}: {
+  messages: ChatMessage[];
+  onSend: (text: string) => void;
+  onClose: () => void;
+}) {
+  const [input, setInput] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight;
+    }
+  }, [messages]);
+
+  const handleSend = () => {
+    if (!input.trim()) return;
+    onSend(input);
+    setInput('');
+    setEmojiOpen(false);
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const appendEmoji = (emoji: string) => {
+    setInput(prev => prev + emoji);
+    setEmojiOpen(false);
+  };
+
+  return (
+    <motion.div
+      initial={{ x: '100%', opacity: 0 }}
+      animate={{ x: 0, opacity: 1 }}
+      exit={{ x: '100%', opacity: 0 }}
+      transition={{ type: 'spring', damping: 28, stiffness: 300 }}
+      className="absolute right-0 top-0 bottom-0 z-40 flex flex-col"
+      style={{
+        width: 'clamp(280px, 30vw, 340px)',
+        background: 'rgba(10, 8, 20, 0.92)',
+        borderLeft: '1px solid rgba(124, 58, 237, 0.15)',
+        backdropFilter: 'blur(24px)',
+      }}
+    >
+      {/* Header */}
+      <div
+        className="flex items-center justify-between px-4 py-3 shrink-0"
+        style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}
+      >
+        <div className="flex items-center gap-2">
+          <MessageSquare size={15} style={{ color: 'hsl(262 83% 62%)' }} />
+          <span
+            className="text-sm font-semibold text-white/90"
+            style={{ fontFamily: 'Space Mono, monospace' }}
+          >
+            Chat
+          </span>
+        </div>
+        <button
+          onClick={onClose}
+          aria-label="Close chat"
+          data-testid="btn-close-chat"
+          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+        >
+          <X size={15} style={{ color: 'rgba(255,255,255,0.5)' }} />
+        </button>
+      </div>
+
+      {/* Message list */}
+      <div
+        ref={listRef}
+        className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-2"
+        style={{ scrollbarWidth: 'none' }}
+      >
+        {messages.length === 0 && (
+          <div className="flex-1 flex items-center justify-center">
+            <p
+              className="text-xs text-center"
+              style={{ color: 'rgba(255,255,255,0.2)', fontFamily: 'Space Mono, monospace' }}
+            >
+              Say hi
+            </p>
+          </div>
+        )}
+        {messages.map(msg => (
+          <div
+            key={msg.id}
+            className="flex"
+            style={{ justifyContent: msg.from === 'me' ? 'flex-end' : 'flex-start' }}
+          >
+            <div
+              className="max-w-[80%] px-3 py-2 rounded-2xl text-sm break-words"
+              style={{
+                background: msg.from === 'me'
+                  ? 'hsl(262 83% 52%)'
+                  : 'rgba(255,255,255,0.08)',
+                color: 'white',
+                borderRadius: msg.from === 'me'
+                  ? '18px 18px 4px 18px'
+                  : '18px 18px 18px 4px',
+              }}
+              data-testid={`msg-${msg.from}`}
+            >
+              {msg.text}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Input area */}
+      <div
+        className="px-3 py-3 shrink-0 relative"
+        style={{ borderTop: '1px solid rgba(255,255,255,0.06)' }}
+      >
+        <div
+          className="flex items-center gap-2 px-3 rounded-2xl"
+          style={{
+            background: 'rgba(255,255,255,0.06)',
+            border: '1px solid rgba(255,255,255,0.1)',
+          }}
+        >
+          {/* Emoji button */}
+          <div className="relative shrink-0">
+            <button
+              onClick={() => setEmojiOpen(o => !o)}
+              aria-label="Emoji picker"
+              data-testid="btn-emoji"
+              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-white/10 transition-colors"
+            >
+              <SmilePlus size={17} style={{ color: 'rgba(255,255,255,0.4)' }} />
+            </button>
+            <AnimatePresence>
+              {emojiOpen && <EmojiPicker onSelect={appendEmoji} />}
+            </AnimatePresence>
+          </div>
+
+          <input
+            type="text"
+            value={input}
+            onChange={e => setInput(e.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder="Message..."
+            data-testid="input-chat"
+            className="flex-1 bg-transparent text-sm text-white placeholder-white/25 outline-none py-2.5"
+            maxLength={500}
+          />
+
+          <button
+            onClick={handleSend}
+            disabled={!input.trim()}
+            aria-label="Send message"
+            data-testid="btn-send"
+            className="w-8 h-8 flex items-center justify-center rounded-full transition-all duration-150 shrink-0"
+            style={{
+              background: input.trim() ? 'hsl(262 83% 58%)' : 'transparent',
+              color: input.trim() ? 'white' : 'rgba(255,255,255,0.2)',
+            }}
+          >
+            <Send size={14} />
+          </button>
+        </div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ─── Main Call page ───────────────────────────────────────────────────────────
 export default function Call() {
   const [, setLocation] = useLocation();
-  const { mode, stream: localStream, remoteStream, callState, skip, endCall } = useAppContext();
+  const {
+    mode,
+    stream: localStream,
+    remoteStream,
+    callState,
+    messages,
+    skip,
+    endCall,
+    sendMessage,
+  } = useAppContext();
 
   const localVideoRef = useRef<HTMLVideoElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement>(null);
 
   const [isMuted, setIsMuted] = useState(false);
   const [isCamOff, setIsCamOff] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
   const hideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const prevMsgCountRef = useRef(0);
 
   // Redirect if not in a call
   useEffect(() => {
@@ -168,19 +395,40 @@ export default function Call() {
     }
   }, [callState, setLocation]);
 
-  // Attach local stream
+  // Attach local stream to video element
   useEffect(() => {
     if (localVideoRef.current && localStream) {
       localVideoRef.current.srcObject = localStream;
     }
   }, [localStream]);
 
-  // Attach remote stream
+  // Attach remote video stream
   useEffect(() => {
     if (remoteVideoRef.current && remoteStream) {
       remoteVideoRef.current.srcObject = remoteStream;
     }
   }, [remoteStream]);
+
+  // Attach remote audio for voice mode (ensures audio plays)
+  useEffect(() => {
+    if (remoteAudioRef.current && remoteStream) {
+      remoteAudioRef.current.srcObject = remoteStream;
+    }
+  }, [remoteStream]);
+
+  // Track unread messages when chat is closed
+  useEffect(() => {
+    const newCount = messages.length;
+    if (!chatOpen && newCount > prevMsgCountRef.current) {
+      setUnreadCount(u => u + (newCount - prevMsgCountRef.current));
+    }
+    prevMsgCountRef.current = newCount;
+  }, [messages, chatOpen]);
+
+  // Clear unread count when chat opens
+  useEffect(() => {
+    if (chatOpen) setUnreadCount(0);
+  }, [chatOpen]);
 
   // Controls auto-hide
   const resetHideTimer = useCallback(() => {
@@ -232,8 +480,19 @@ export default function Call() {
       data-testid="call-screen"
       style={{ background: 'hsl(240 15% 3%)' }}
     >
-      {/* Remote media */}
-      <div className="absolute inset-0">
+      {/* Hidden audio element for voice mode remote stream */}
+      {mode === 'voice' && (
+        <audio
+          ref={remoteAudioRef}
+          autoPlay
+          playsInline
+          data-testid="audio-remote"
+          style={{ display: 'none' }}
+        />
+      )}
+
+      {/* Remote media area */}
+      <div className="absolute inset-0" style={{ right: chatOpen ? 'clamp(280px, 30vw, 340px)' : 0 }}>
         {mode === 'voice' ? (
           <AudioWaveform stream={remoteStream} />
         ) : remoteStream ? (
@@ -243,9 +502,7 @@ export default function Call() {
             playsInline
             data-testid="video-remote"
             className="w-full h-full object-cover"
-            style={{
-              transform: 'scaleX(-1)',
-            }}
+            style={{ transform: 'scaleX(-1)' }}
           />
         ) : (
           <div
@@ -274,8 +531,13 @@ export default function Call() {
           initial={{ opacity: 0, scale: 0.8, y: 20 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ delay: 0.3, duration: 0.4 }}
-          className="absolute bottom-28 right-4 video-pip rounded-2xl overflow-hidden z-20"
-          style={{ width: 160, height: 120 }}
+          className="absolute bottom-28 rounded-2xl overflow-hidden z-20"
+          style={{
+            width: 160,
+            height: 120,
+            right: chatOpen ? 'calc(clamp(280px, 30vw, 340px) + 16px)' : 16,
+            transition: 'right 0.3s ease',
+          }}
         >
           <video
             ref={localVideoRef}
@@ -305,12 +567,18 @@ export default function Call() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 16 }}
             transition={{ duration: 0.25, ease: 'easeOut' }}
-            className="absolute bottom-6 left-1/2 z-30"
-            style={{ transform: 'translateX(-50%)' }}
+            className="absolute bottom-6 z-30"
+            style={{
+              left: chatOpen ? '50%' : '50%',
+              right: chatOpen ? 'clamp(280px, 30vw, 340px)' : 'auto',
+              transform: chatOpen ? 'none' : 'translateX(-50%)',
+              transition: 'all 0.3s ease',
+            }}
           >
             <div
-              className="control-bar-glass flex items-center gap-5 px-6 py-4 rounded-2xl"
+              className="control-bar-glass flex items-center gap-4 px-5 py-4 rounded-2xl"
               data-testid="control-bar"
+              style={{ marginLeft: chatOpen ? 'auto' : 0, marginRight: chatOpen ? 'auto' : 0 }}
             >
               {/* Mute */}
               <ControlButton
@@ -341,6 +609,26 @@ export default function Call() {
                   )}
                 </ControlButton>
               )}
+
+              {/* Chat toggle */}
+              <ControlButton
+                onClick={() => setChatOpen(o => !o)}
+                active={chatOpen}
+                label="Chat"
+                testId="btn-chat"
+              >
+                <div className="relative">
+                  <MessageSquare size={20} color="white" />
+                  {unreadCount > 0 && !chatOpen && (
+                    <span
+                      className="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full text-[9px] font-bold flex items-center justify-center"
+                      style={{ background: 'hsl(262 83% 62%)', color: 'white' }}
+                    >
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </div>
+              </ControlButton>
 
               {/* Divider */}
               <div
@@ -422,6 +710,17 @@ export default function Call() {
           )}
         </AnimatePresence>
       </div>
+
+      {/* Chat panel */}
+      <AnimatePresence>
+        {chatOpen && (
+          <ChatPanel
+            messages={messages}
+            onSend={sendMessage}
+            onClose={() => setChatOpen(false)}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

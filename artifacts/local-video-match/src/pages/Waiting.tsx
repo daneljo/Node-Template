@@ -61,12 +61,10 @@ function RadarSweep() {
 function RadarCenter() {
   return (
     <div className="absolute" style={{ left: '50%', top: '50%', transform: 'translate(-50%, -50%)' }}>
-      {/* Rings */}
       {[180, 240, 300].map((size, i) => (
         <RadarRing key={i} delay={i * 0.9} size={size} />
       ))}
 
-      {/* Static grid circles */}
       {[80, 140, 200, 260].map(size => (
         <div
           key={size}
@@ -83,7 +81,6 @@ function RadarCenter() {
         />
       ))}
 
-      {/* Crosshair lines */}
       <div className="absolute" style={{
         width: 260, height: 1,
         background: 'rgba(124, 58, 237, 0.08)',
@@ -97,10 +94,8 @@ function RadarCenter() {
         marginLeft: 0, marginTop: -130,
       }} />
 
-      {/* Sweep */}
       <RadarSweep />
 
-      {/* Center dot */}
       <motion.div
         className="absolute"
         style={{
@@ -124,7 +119,6 @@ function RadarCenter() {
         transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
       />
 
-      {/* Random "found" blips */}
       {[
         { angle: 45, dist: 70 },
         { angle: 150, dist: 90 },
@@ -174,11 +168,17 @@ export default function Waiting() {
   }, [callState, setLocation]);
 
   useEffect(() => {
+    // If already in queue (e.g. skip re-joined immediately), don't start another search
+    if (callState === 'searching') {
+      searchStartedRef.current = true;
+      return;
+    }
+    // Start a fresh search once we have location
     if (!searchStartedRef.current && lat !== null && lng !== null) {
       searchStartedRef.current = true;
       startSearch(lat, lng, mode);
     }
-  }, [lat, lng, mode, startSearch]);
+  }, [lat, lng, mode, startSearch, callState]);
 
   const handleCancel = () => {
     cancelSearch();
@@ -190,7 +190,6 @@ export default function Waiting() {
       className="min-h-[100dvh] w-full flex flex-col items-center justify-center relative overflow-hidden"
       style={{ background: 'hsl(240 15% 4%)' }}
     >
-      {/* Background gradient */}
       <div
         className="absolute inset-0 pointer-events-none"
         style={{
@@ -289,7 +288,7 @@ export default function Waiting() {
           </AnimatePresence>
 
           <p className="text-sm" style={{ color: 'hsl(240 10% 35%)' }}>
-            Looking for {mode === 'video' ? 'video' : 'voice'} calls within 10km
+            Looking for {mode === 'video' ? 'video' : 'voice'} calls within 50km
           </p>
         </div>
 

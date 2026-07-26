@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, ReactNode } from 'react';
 import { useMedia } from '@/hooks/useMedia';
-import { useMatchmaking } from '@/hooks/useMatchmaking';
+import { useMatchmaking, type ChatMessage } from '@/hooks/useMatchmaking';
 
 type Mode = 'video' | 'voice';
 
@@ -13,25 +13,57 @@ interface AppContextValue {
   remoteStream: ReturnType<typeof useMatchmaking>['remoteStream'];
   partnerId: ReturnType<typeof useMatchmaking>['partnerId'];
   callState: ReturnType<typeof useMatchmaking>['callState'];
+  messages: ChatMessage[];
   startSearch: ReturnType<typeof useMatchmaking>['startSearch'];
   cancelSearch: ReturnType<typeof useMatchmaking>['cancelSearch'];
   skip: ReturnType<typeof useMatchmaking>['skip'];
   endCall: ReturnType<typeof useMatchmaking>['endCall'];
+  sendMessage: ReturnType<typeof useMatchmaking>['sendMessage'];
 }
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-function InnerProvider({ mode, setMode, children }: { mode: Mode; setMode: (m: Mode) => void; children: ReactNode }) {
+function InnerProvider({
+  mode,
+  setMode,
+  children,
+}: {
+  mode: Mode;
+  setMode: (m: Mode) => void;
+  children: ReactNode;
+}) {
   const { stream, error: mediaError, requesting } = useMedia(mode);
-  const { remoteStream, partnerId, callState, startSearch, cancelSearch, skip, endCall } = useMatchmaking(stream);
+  const {
+    remoteStream,
+    partnerId,
+    callState,
+    messages,
+    startSearch,
+    cancelSearch,
+    skip,
+    endCall,
+    sendMessage,
+  } = useMatchmaking(stream);
 
   return (
-    <AppContext.Provider value={{
-      mode, setMode,
-      stream, mediaError, requesting,
-      remoteStream, partnerId, callState,
-      startSearch, cancelSearch, skip, endCall,
-    }}>
+    <AppContext.Provider
+      value={{
+        mode,
+        setMode,
+        stream,
+        mediaError,
+        requesting,
+        remoteStream,
+        partnerId,
+        callState,
+        messages,
+        startSearch,
+        cancelSearch,
+        skip,
+        endCall,
+        sendMessage,
+      }}
+    >
       {children}
     </AppContext.Provider>
   );
@@ -39,7 +71,11 @@ function InnerProvider({ mode, setMode, children }: { mode: Mode; setMode: (m: M
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('video');
-  return <InnerProvider mode={mode} setMode={setMode}>{children}</InnerProvider>;
+  return (
+    <InnerProvider mode={mode} setMode={setMode}>
+      {children}
+    </InnerProvider>
+  );
 }
 
 export function useAppContext() {

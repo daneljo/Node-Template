@@ -62,7 +62,6 @@ export default function Landing() {
   const [isRequesting, setIsRequesting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Check initial permission states
   useEffect(() => {
     const checkPerms = async () => {
       const updated: Permissions = { location: 'unknown', media: 'unknown' };
@@ -91,7 +90,6 @@ export default function Landing() {
     checkPerms();
   }, []);
 
-  // Reflect media hook errors
   useEffect(() => {
     if (mediaError) {
       setPermissions(p => ({ ...p, media: 'denied' }));
@@ -104,7 +102,6 @@ export default function Landing() {
     setIsRequesting(true);
     setErrorMsg(null);
 
-    // Request location
     if (!navigator.geolocation) {
       setErrorMsg('Your browser does not support geolocation.');
       setIsRequesting(false);
@@ -178,7 +175,7 @@ export default function Landing() {
                 className="text-xl font-bold tracking-tight"
                 style={{ fontFamily: 'Space Mono, monospace', color: 'white' }}
               >
-                NEAR<span style={{ color: 'hsl(262 83% 62%)' }}>MATCH</span>
+                WAG<span style={{ color: 'hsl(262 83% 62%)' }}>WAN</span>
               </span>
             </div>
             <h1
@@ -190,7 +187,7 @@ export default function Landing() {
               <span style={{ color: 'hsl(262 83% 62%)' }}>is waiting.</span>
             </h1>
             <p className="mt-3 text-base" style={{ color: 'hsl(240 10% 55%)' }}>
-              Random video and voice calls — within 10km of you.
+              Random video and voice calls — within 50km of you.
             </p>
           </motion.div>
         </div>
@@ -241,7 +238,7 @@ export default function Landing() {
             icon={<MapPin size={16} />}
             label="Location"
             state={permissions.location}
-            description="Used to find people within 10km"
+            description="Used to find people within 50km"
           />
           <PermissionRow
             icon={mode === 'video' ? <Camera size={16} /> : <Volume2 size={16} />}

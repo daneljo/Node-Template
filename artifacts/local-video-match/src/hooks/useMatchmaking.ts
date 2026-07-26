@@ -5,15 +5,30 @@ import { createPeerConnection } from '@/lib/webrtc';
 
 export type CallState = 'idle' | 'searching' | 'connecting' | 'connected';
 
+export interface ChatMessage {
+  id: string;
+  text: string;
+  from: 'me' | 'them';
+  timestamp: number;
+}
+
+interface SearchParams {
+  lat: number;
+  lng: number;
+  mode: 'video' | 'voice';
+}
+
 interface UseMatchmakingResult {
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   partnerId: string | null;
   callState: CallState;
+  messages: ChatMessage[];
   startSearch: (lat: number, lng: number, mode: 'video' | 'voice') => void;
   cancelSearch: () => void;
   skip: () => void;
   endCall: () => void;
+  sendMessage: (text: string) => void;
 }
 
 export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingResult {
@@ -21,12 +36,13 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
   const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null);
   const [partnerId, setPartnerId] = useState<string | null>(null);
   const [callState, setCallState] = useState<CallState>('idle');
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
 
   const pcRef = useRef<RTCPeerConnection | null>(null);
   const partnerIdRef = useRef<string | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
+  const lastSearchRef = useRef<SearchParams | null>(null);
 
-  // Keep localStreamRef in sync
   useEffect(() => {
     localStreamRef.current = localStream;
   }, [localStream]);
@@ -42,6 +58,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     setRemoteStream(null);
     setPartnerId(null);
     partnerIdRef.current = null;
+    setMessages([]);
   }, []);
 
   const buildPeerConnection = useCallback((pid: string) => {
@@ -51,7 +68,6 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     const pc = createPeerConnection();
     pcRef.current = pc;
 
-    // Add local tracks
     const stream = localStreamRef.current;
     if (stream) {
       stream.getTracks().forEach(track => pc.addTrack(track, stream));
@@ -73,12 +89,6 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       if (pc.connectionState === 'connected') {
         setCallState('connected');
         setLocation('/call');
-      } else if (
-        pc.connectionState === 'failed' ||
-        pc.connectionState === 'disconnected' ||
-        pc.connectionState === 'closed'
-      ) {
-        // Partner disconnected
       }
     };
 
@@ -93,6 +103,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       partnerIdRef.current = pid;
       setPartnerId(pid);
       setCallState('connecting');
+      setMessages([]);
 
       const pc = buildPeerConnection(pid);
 
@@ -112,6 +123,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       partnerIdRef.current = pid;
       setPartnerId(pid);
       setCallState('connecting');
+      setMessages([]);
 
       let pc = pcRef.current;
       if (!pc) {
@@ -154,11 +166,21 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       setLocation('/waiting');
     };
 
+    const onChatMessage = (data: { from: string; message: string }) => {
+      setMessages(prev => [...prev, {
+        id: `${Date.now()}-${Math.random()}`,
+        text: data.message,
+        from: 'them' as const,
+        timestamp: Date.now(),
+      }]);
+    };
+
     socket.on('matched', onMatched);
     socket.on('offer', onOffer);
     socket.on('answer', onAnswer);
     socket.on('ice-candidate', onIceCandidate);
     socket.on('partner-left', onPartnerLeft);
+    socket.on('chat-message', onChatMessage);
 
     return () => {
       socket.off('matched', onMatched);
@@ -166,12 +188,14 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       socket.off('answer', onAnswer);
       socket.off('ice-candidate', onIceCandidate);
       socket.off('partner-left', onPartnerLeft);
+      socket.off('chat-message', onChatMessage);
       socket.disconnect();
       cleanupPC();
     };
   }, [buildPeerConnection, cleanupPC, setLocation]);
 
   const startSearch = useCallback((lat: number, lng: number, mode: 'video' | 'voice') => {
+    lastSearchRef.current = { lat, lng, mode };
     setCallState('searching');
     socket.emit('join-queue', { lat, lng, mode });
   }, []);
@@ -185,7 +209,14 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
   const skip = useCallback(() => {
     socket.emit('skip');
     cleanupPC();
-    setCallState('searching');
+    // Immediately re-join queue with saved coordinates so user doesn't wait
+    if (lastSearchRef.current) {
+      const { lat, lng, mode } = lastSearchRef.current;
+      setCallState('searching');
+      socket.emit('join-queue', { lat, lng, mode });
+    } else {
+      setCallState('idle');
+    }
     setLocation('/waiting');
   }, [cleanupPC, setLocation]);
 
@@ -196,14 +227,28 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     setLocation('/');
   }, [cleanupPC, setLocation]);
 
+  const sendMessage = useCallback((text: string) => {
+    const pid = partnerIdRef.current;
+    if (!pid || !text.trim()) return;
+    socket.emit('chat-message', { to: pid, message: text.trim() });
+    setMessages(prev => [...prev, {
+      id: `${Date.now()}-${Math.random()}`,
+      text: text.trim(),
+      from: 'me' as const,
+      timestamp: Date.now(),
+    }]);
+  }, []);
+
   return {
     localStream,
     remoteStream,
     partnerId,
     callState,
+    messages,
     startSearch,
     cancelSearch,
     skip,
     endCall,
+    sendMessage,
   };
 }

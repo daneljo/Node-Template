@@ -8,8 +8,7 @@ export interface QueuedUser {
 
 const queue: QueuedUser[] = [];
 
-// Default proximity radius in km — broad enough to find matches in most cities
-const PROXIMITY_KM = 100;
+const PROXIMITY_KM = 50;
 
 function haversineDistanceKm(
   lat1: number,
@@ -28,11 +27,6 @@ function haversineDistanceKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-/**
- * Try to find a nearby match for the given user.
- * If found, removes the match from the queue and returns it.
- * If not found, adds the user to the queue and returns null.
- */
 export function addToQueue(user: QueuedUser): QueuedUser | null {
   for (let i = 0; i < queue.length; i++) {
     const candidate = queue[i];
