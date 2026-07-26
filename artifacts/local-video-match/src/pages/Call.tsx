@@ -710,8 +710,8 @@ export default function Call() {
           transition={{ delay: 0.3, duration: 0.4 }}
           className="absolute rounded-2xl overflow-hidden z-20 transition-all duration-300"
           style={{
-            width: isMobile ? 110 : 160,
-            height: isMobile ? 82 : 120,
+            width: isMobile ? 140 : 240,
+            height: isMobile ? 190 : 320,
             bottom: isMobile
               ? 'calc(max(5.5rem, env(safe-area-inset-bottom, 5.5rem)) + 72px)'
               : '7rem',
