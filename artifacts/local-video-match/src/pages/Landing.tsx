@@ -161,6 +161,12 @@ export default function Landing() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.1, duration: 0.5 }}
           >
+            <p
+              className="text-xs font-medium tracking-widest uppercase mb-3"
+              style={{ color: 'rgba(255,255,255,0.35)', fontFamily: 'Space Mono, monospace', letterSpacing: '0.2em' }}
+            >
+              DANELJO presents
+            </p>
             <div className="inline-flex items-center gap-2 mb-6">
               <div
                 className="w-8 h-8 rounded-lg flex items-center justify-center"
