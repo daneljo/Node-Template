@@ -246,7 +246,7 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
       socket.disconnect();
       cleanupPC();
     };
-  }, [buildPeerConnection, cleanupPC, setLocation, callState]);
+  }, [buildPeerConnection, cleanupPC, setLocation]);
 
   const startSearch = useCallback((lat: number, lng: number, mode: 'video' | 'voice') => {
     lastSearchRef.current = { lat, lng, mode };
