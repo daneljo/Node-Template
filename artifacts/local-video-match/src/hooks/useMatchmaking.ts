@@ -293,6 +293,15 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     }]);
   }, []);
 
+  const replaceVideoTrack = useCallback(async (newTrack: MediaStreamTrack) => {
+    const pc = pcRef.current;
+    if (!pc) return;
+    const sender = pc.getSenders().find(s => s.track?.kind === 'video');
+    if (sender) {
+      await sender.replaceTrack(newTrack);
+    }
+  }, []);
+
   return {
     localStream,
     remoteStream,
@@ -304,5 +313,6 @@ export function useMatchmaking(localStream: MediaStream | null): UseMatchmakingR
     skip,
     endCall,
     sendMessage,
+    replaceVideoTrack,
   };
 }

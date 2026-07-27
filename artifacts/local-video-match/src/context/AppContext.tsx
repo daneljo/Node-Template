@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, ReactNode } from 'react';
+import { createContext, useContext, useState, useCallback, ReactNode } from 'react';
 import { useMedia } from '@/hooks/useMedia';
 import { useMatchmaking, type ChatMessage } from '@/hooks/useMatchmaking';
 
@@ -12,6 +12,8 @@ interface AppContextValue {
   stream: ReturnType<typeof useMedia>['stream'];
   mediaError: ReturnType<typeof useMedia>['error'];
   requesting: ReturnType<typeof useMedia>['requesting'];
+  facingMode: ReturnType<typeof useMedia>['facingMode'];
+  switchCamera: () => Promise<void>;
   remoteStream: ReturnType<typeof useMatchmaking>['remoteStream'];
   partnerId: ReturnType<typeof useMatchmaking>['partnerId'];
   callState: ReturnType<typeof useMatchmaking>['callState'];
@@ -38,7 +40,7 @@ function InnerProvider({
   setCoords: (c: { lat: number; lng: number }) => void;
   children: ReactNode;
 }) {
-  const { stream, error: mediaError, requesting } = useMedia(mode);
+  const { stream, error: mediaError, requesting, facingMode, switchCamera: switchCameraTrack } = useMedia(mode);
   const {
     remoteStream,
     partnerId,
@@ -49,7 +51,15 @@ function InnerProvider({
     skip,
     endCall,
     sendMessage,
+    replaceVideoTrack,
   } = useMatchmaking(stream);
+
+  const switchCamera = useCallback(async () => {
+    const newTrack = await switchCameraTrack();
+    if (newTrack) {
+      await replaceVideoTrack(newTrack);
+    }
+  }, [switchCameraTrack, replaceVideoTrack]);
 
   return (
     <AppContext.Provider
@@ -61,6 +71,8 @@ function InnerProvider({
         stream,
         mediaError,
         requesting,
+        facingMode,
+        switchCamera,
         remoteStream,
         partnerId,
         callState,

@@ -3,7 +3,7 @@ import { useLocation } from 'wouter';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Mic, MicOff, Video, VideoOff, SkipForward, PhoneOff,
-  MessageSquare, X, Send, SmilePlus, WifiOff,
+  MessageSquare, X, Send, SmilePlus, WifiOff, RefreshCw,
 } from 'lucide-react';
 import { useAppContext } from '@/context/AppContext';
 import type { ChatMessage } from '@/hooks/useMatchmaking';
@@ -543,6 +543,8 @@ export default function Call() {
     skip,
     endCall,
     sendMessage,
+    switchCamera,
+    facingMode,
   } = useAppContext();
 
   const isMobile = useIsMobile();
@@ -553,6 +555,7 @@ export default function Call() {
 
   const [isMuted, setIsMuted] = useState(false);
   const [isCamOff, setIsCamOff] = useState(false);
+  const [isFlipping, setIsFlipping] = useState(false);
   const [controlsVisible, setControlsVisible] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -642,6 +645,16 @@ export default function Call() {
         t.enabled = isCamOff;
       });
       setIsCamOff(c => !c);
+    }
+  };
+
+  const handleFlipCamera = async () => {
+    if (isFlipping) return;
+    setIsFlipping(true);
+    try {
+      await switchCamera();
+    } finally {
+      setIsFlipping(false);
     }
   };
 
@@ -788,6 +801,22 @@ export default function Call() {
                   ) : (
                     <Video size={20} color="white" />
                   )}
+                </ControlButton>
+              )}
+
+              {/* Flip camera (video mode only) */}
+              {mode === 'video' && (
+                <ControlButton
+                  onClick={handleFlipCamera}
+                  label={facingMode === 'user' ? 'Back cam' : 'Front cam'}
+                  testId="btn-flip-camera"
+                >
+                  <motion.div
+                    animate={isFlipping ? { rotate: 180 } : { rotate: 0 }}
+                    transition={{ duration: 0.35, ease: 'easeInOut' }}
+                  >
+                    <RefreshCw size={20} color="white" />
+                  </motion.div>
                 </ControlButton>
               )}
 
