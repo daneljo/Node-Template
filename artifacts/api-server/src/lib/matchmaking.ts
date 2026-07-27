@@ -8,7 +8,7 @@ export interface QueuedUser {
 
 const queue: QueuedUser[] = [];
 
-const PROXIMITY_KM = 50;
+const PROXIMITY_KM = 1500;
 
 function haversineDistanceKm(
   lat1: number,

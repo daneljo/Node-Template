@@ -204,7 +204,7 @@ export default function Landing() {
               <span style={{ color: 'hsl(262 83% 62%)' }}>is waiting.</span>
             </h1>
             <p className="mt-3 text-base" style={{ color: 'hsl(240 10% 55%)' }}>
-              Random video and voice calls — within 50km of you.
+              Random video and voice calls — within 1,500km of you.
             </p>
           </motion.div>
         </div>
@@ -255,7 +255,7 @@ export default function Landing() {
             icon={<MapPin size={16} />}
             label="Location"
             state={permissions.location}
-            description="Used to find people within 50km"
+            description="Used to find people within 1,500km"
           />
           <PermissionRow
             icon={mode === 'video' ? <Camera size={16} /> : <Volume2 size={16} />}

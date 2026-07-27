@@ -288,7 +288,7 @@ export default function Waiting() {
           </AnimatePresence>
 
           <p className="text-sm" style={{ color: 'hsl(240 10% 35%)' }}>
-            Looking for {mode === 'video' ? 'video' : 'voice'} calls within 50km
+            Looking for {mode === 'video' ? 'video' : 'voice'} calls within 1,500km
           </p>
         </div>
 
