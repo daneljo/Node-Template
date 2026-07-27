@@ -157,9 +157,20 @@ function RadarCenter() {
 
 export default function Waiting() {
   const [, setLocation] = useLocation();
-  const { mode, callState, startSearch, cancelSearch } = useAppContext();
-  const { lat, lng, city, error: geoError, requesting: geoRequesting } = useGeolocation();
+  const { mode, callState, startSearch, cancelSearch, coords: savedCoords, setCoords } = useAppContext();
+  const { lat: geoLat, lng: geoLng, city, error: geoError, requesting: geoRequesting } = useGeolocation();
   const searchStartedRef = useRef(false);
+
+  // Use saved coords from Landing (instant) and also update them when fresh GPS arrives
+  const lat = savedCoords?.lat ?? geoLat;
+  const lng = savedCoords?.lng ?? geoLng;
+
+  // Keep saved coords up-to-date with fresh GPS fix
+  useEffect(() => {
+    if (geoLat !== null && geoLng !== null) {
+      setCoords({ lat: geoLat, lng: geoLng });
+    }
+  }, [geoLat, geoLng, setCoords]);
 
   useEffect(() => {
     if (callState === 'connected') {

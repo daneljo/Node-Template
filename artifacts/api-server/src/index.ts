@@ -56,6 +56,8 @@ io.on("connection", (socket) => {
     }) => {
       disconnectPair(socket.id);
 
+      logger.info({ socketId: socket.id, lat, lng, mode }, 'join-queue received');
+
       const match = addToQueue({
         socketId: socket.id,
         lat,

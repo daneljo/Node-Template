@@ -58,7 +58,7 @@ function PermissionRow({
 
 export default function Landing() {
   const [, setLocation] = useLocation();
-  const { mode, setMode, mediaError, requesting } = useAppContext();
+  const { mode, setMode, mediaError, requesting, setCoords } = useAppContext();
   const { isSignedIn, user, isLoaded } = useUser();
   const { signOut } = useClerk();
   const [permissions, setPermissions] = useState<Permissions>({ location: 'unknown', media: 'unknown' });
@@ -118,7 +118,8 @@ export default function Landing() {
     }
 
     navigator.geolocation.getCurrentPosition(
-      () => {
+      (position) => {
+        setCoords({ lat: position.coords.latitude, lng: position.coords.longitude });
         setPermissions(p => ({ ...p, location: 'granted' }));
         setIsRequesting(false);
         setLocation('/waiting');

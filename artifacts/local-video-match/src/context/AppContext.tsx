@@ -7,6 +7,8 @@ type Mode = 'video' | 'voice';
 interface AppContextValue {
   mode: Mode;
   setMode: (m: Mode) => void;
+  coords: { lat: number; lng: number } | null;
+  setCoords: (c: { lat: number; lng: number }) => void;
   stream: ReturnType<typeof useMedia>['stream'];
   mediaError: ReturnType<typeof useMedia>['error'];
   requesting: ReturnType<typeof useMedia>['requesting'];
@@ -26,10 +28,14 @@ const AppContext = createContext<AppContextValue | null>(null);
 function InnerProvider({
   mode,
   setMode,
+  coords,
+  setCoords,
   children,
 }: {
   mode: Mode;
   setMode: (m: Mode) => void;
+  coords: { lat: number; lng: number } | null;
+  setCoords: (c: { lat: number; lng: number }) => void;
   children: ReactNode;
 }) {
   const { stream, error: mediaError, requesting } = useMedia(mode);
@@ -50,6 +56,8 @@ function InnerProvider({
       value={{
         mode,
         setMode,
+        coords,
+        setCoords,
         stream,
         mediaError,
         requesting,
@@ -71,8 +79,9 @@ function InnerProvider({
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('video');
+  const [coords, setCoords] = useState<{ lat: number; lng: number } | null>(null);
   return (
-    <InnerProvider mode={mode} setMode={setMode}>
+    <InnerProvider mode={mode} setMode={setMode} coords={coords} setCoords={setCoords}>
       {children}
     </InnerProvider>
   );
