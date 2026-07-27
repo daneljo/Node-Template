@@ -1,8 +1,9 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { motion } from 'framer-motion';
-import { Video, Mic, MapPin, Camera, Volume2 } from 'lucide-react';
+import { Video, Mic, MapPin, Camera, Volume2, LogOut, User } from 'lucide-react';
 import { useAppContext } from '@/context/AppContext';
+import { useUser, useClerk } from '@clerk/react';
 
 type PermissionState = 'granted' | 'denied' | 'prompt' | 'unknown';
 
@@ -58,6 +59,8 @@ function PermissionRow({
 export default function Landing() {
   const [, setLocation] = useLocation();
   const { mode, setMode, mediaError, requesting } = useAppContext();
+  const { isSignedIn, user, isLoaded } = useUser();
+  const { signOut } = useClerk();
   const [permissions, setPermissions] = useState<Permissions>({ location: 'unknown', media: 'unknown' });
   const [isRequesting, setIsRequesting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -99,6 +102,12 @@ export default function Landing() {
   }, [mediaError, requesting]);
 
   const handleMatchNearby = async () => {
+    // Require sign-in before matching
+    if (!isSignedIn) {
+      setLocation('/sign-in');
+      return;
+    }
+
     setIsRequesting(true);
     setErrorMsg(null);
 
@@ -128,6 +137,8 @@ export default function Landing() {
   };
 
   const canMatch = permissions.media !== 'denied' && !mediaError;
+
+  const displayName = user?.firstName || user?.username || user?.emailAddresses?.[0]?.emailAddress?.split('@')[0] || 'You';
 
   return (
     <div
@@ -270,33 +281,91 @@ export default function Landing() {
           </motion.div>
         )}
 
-        {/* CTA Button */}
+        {/* CTA — signed in: Match Nearby | signed out: Sign in / Sign up */}
         <motion.div
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ delay: 0.4, duration: 0.4 }}
+          className="flex flex-col gap-3"
         >
-          <button
-            data-testid="btn-match-nearby"
-            onClick={handleMatchNearby}
-            disabled={!canMatch || isRequesting}
-            className="w-full py-4 rounded-2xl text-base font-bold tracking-wide transition-all duration-200 relative overflow-hidden glow-button"
-            style={{
-              background: canMatch && !isRequesting
-                ? 'linear-gradient(135deg, hsl(262 83% 52%), hsl(280 70% 55%))'
-                : 'rgba(124, 58, 237, 0.2)',
-              color: canMatch && !isRequesting ? 'white' : 'rgba(255,255,255,0.3)',
-              cursor: canMatch && !isRequesting ? 'pointer' : 'not-allowed',
-              letterSpacing: '0.08em',
-              fontSize: '0.95rem',
-            }}
-          >
-            {isRequesting ? (
-              <span className="shimmer">LOCATING YOU...</span>
-            ) : (
-              'MATCH NEARBY'
-            )}
-          </button>
+          {isLoaded && !isSignedIn ? (
+            <>
+              <button
+                onClick={() => setLocation('/sign-in')}
+                className="w-full py-4 rounded-2xl text-base font-bold tracking-wide transition-all duration-200 glow-button"
+                style={{
+                  background: 'linear-gradient(135deg, hsl(262 83% 52%), hsl(280 70% 55%))',
+                  color: 'white',
+                  letterSpacing: '0.08em',
+                  fontSize: '0.95rem',
+                }}
+              >
+                SIGN IN TO MATCH
+              </button>
+              <button
+                onClick={() => setLocation('/sign-up')}
+                className="w-full py-3 rounded-2xl text-sm font-medium transition-all duration-200"
+                style={{
+                  background: 'rgba(124, 58, 237, 0.08)',
+                  border: '1px solid rgba(124, 58, 237, 0.2)',
+                  color: 'hsl(262 83% 72%)',
+                }}
+              >
+                Create an account
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                data-testid="btn-match-nearby"
+                onClick={handleMatchNearby}
+                disabled={!canMatch || isRequesting}
+                className="w-full py-4 rounded-2xl text-base font-bold tracking-wide transition-all duration-200 relative overflow-hidden glow-button"
+                style={{
+                  background: canMatch && !isRequesting
+                    ? 'linear-gradient(135deg, hsl(262 83% 52%), hsl(280 70% 55%))'
+                    : 'rgba(124, 58, 237, 0.2)',
+                  color: canMatch && !isRequesting ? 'white' : 'rgba(255,255,255,0.3)',
+                  cursor: canMatch && !isRequesting ? 'pointer' : 'not-allowed',
+                  letterSpacing: '0.08em',
+                  fontSize: '0.95rem',
+                }}
+              >
+                {isRequesting ? (
+                  <span className="shimmer">LOCATING YOU...</span>
+                ) : (
+                  'MATCH NEARBY'
+                )}
+              </button>
+
+              {/* Signed-in user info */}
+              {isLoaded && isSignedIn && (
+                <div className="flex items-center justify-between px-1">
+                  <div className="flex items-center gap-2">
+                    <div
+                      className="w-6 h-6 rounded-full flex items-center justify-center shrink-0"
+                      style={{ background: 'rgba(124, 58, 237, 0.2)', border: '1px solid rgba(124, 58, 237, 0.3)' }}
+                    >
+                      <User size={12} style={{ color: 'hsl(262 83% 62%)' }} />
+                    </div>
+                    <span className="text-xs" style={{ color: 'rgba(255,255,255,0.4)' }}>
+                      {displayName}
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => signOut()}
+                    className="flex items-center gap-1.5 text-xs transition-colors"
+                    style={{ color: 'rgba(255,255,255,0.25)' }}
+                    onMouseEnter={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.55)')}
+                    onMouseLeave={e => (e.currentTarget.style.color = 'rgba(255,255,255,0.25)')}
+                  >
+                    <LogOut size={11} />
+                    Sign out
+                  </button>
+                </div>
+              )}
+            </>
+          )}
         </motion.div>
 
         <motion.p
